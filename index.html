@@ -1,0 +1,161 @@
+
+<!DOCTYPE html>
+<html lang="en" class="bg-[#fdfdff]">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#fdfdff">
+    <title>Manadream CRM - Liquid UI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+          theme: {
+            extend: {
+              colors: {
+                'cherry': '#bf1922',
+                'butter': '#facf39',
+                'cream': '#f7e8d3',
+                'alpine': '#f2f4f7',
+                'sage': '#7c9082',
+                'aura-indigo': '#137dc5',
+                'slate': {
+                  800: '#1E293B',
+                  900: '#0F172A',
+                  950: '#111827',
+                }
+              },
+              fontFamily: {
+                sans: ['Inter', 'system-ui', 'sans-serif'],
+              },
+              letterSpacing: {
+                'tightest': '-0.04em',
+                'premium': '0.01em',
+              },
+              lineHeight: {
+                'premium': '1.45',
+              },
+              boxShadow: {
+                'premium': '0 10px 30px -5px rgba(0, 0, 0, 0.04), 0 4px 6px -2px rgba(0, 0, 0, 0.02)',
+                'glow': '0 0 30px rgba(19, 125, 197, 0.1)',
+                'soft-depth': '0 8px 30px rgba(0,0,0,0.02), inset 0 2px 4px rgba(255,255,255,0.8)',
+                'fab-3d': '0 20px 40px -8px rgba(15, 23, 42, 0.25), inset 0 -2px 0 rgba(0,0,0,0.05)',
+              },
+              borderRadius: {
+                'xl': '0.75rem',
+                '2xl': '1rem',
+                '3xl': '1.5rem',
+              },
+              animation: {
+                'liquid': 'liquid 10s ease infinite',
+                'premium-glide': 'premiumGlide 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards',
+              },
+              keyframes: {
+                liquid: {
+                  '0%, 100%': { borderRadius: '60% 40% 30% 70% / 60% 30% 70% 40%' },
+                  '50%': { borderRadius: '30% 60% 70% 40% / 50% 60% 30% 60%' },
+                },
+                premiumGlide: {
+                  'from': { opacity: '0', transform: 'translateY(12px)', filter: 'blur(4px)' },
+                  'to': { opacity: '1', transform: 'translateY(0)', filter: 'blur(0px)' },
+                }
+              }
+            },
+          },
+        }
+    </script>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+      
+      :root {
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+      }
+
+      html, body {
+        background: #fdfdff;
+        height: 100%;
+        width: 100%;
+      }
+
+      body { 
+        font-family: 'Inter', sans-serif; 
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+        overscroll-behavior-y: contain;
+        touch-action: manipulation;
+        color: #111827;
+        font-size: 13px;
+        line-height: 1.45;
+        letter-spacing: 0.01em;
+      }
+
+      .no-select {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      .scroll-container {
+        -webkit-overflow-scrolling: touch;
+        scroll-behavior: smooth;
+        height: 100%;
+        width: 100%;
+        overflow-y: auto;
+        background: #fdfdff;
+      }
+
+      .pb-safe { padding-bottom: calc(1rem + var(--safe-bottom)); }
+      .pt-safe { padding-top: var(--safe-top); }
+      .mb-safe { margin-bottom: var(--safe-bottom); }
+
+      button:active:not(:disabled) {
+        transform: scale(0.97);
+        transition: transform 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+      }
+
+      .page-enter {
+        animation: premiumGlide 0.4s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+      }
+
+      .glass-premium {
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(16px) saturate(180%);
+        -webkit-backdrop-filter: blur(16px) saturate(180%);
+        border: 1px solid rgba(255, 255, 255, 0.5);
+      }
+
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      
+      .compact-text { font-size: 11px; font-weight: 500; letter-spacing: 0.02em; }
+      .label-text { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748B; }
+      
+      .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+      .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+      .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+    </style>
+  <script type="importmap">
+{
+  "imports": {
+    "lucide-react": "https://esm.sh/lucide-react@^0.562.0",
+    "@google/genai": "https://esm.sh/@google/genai@^1.34.0",
+    "react/": "https://esm.sh/react@^19.2.3/",
+    "react": "https://esm.sh/react@^19.2.3",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "recharts": "https://esm.sh/recharts@^3.6.0",
+    "html-to-image": "https://esm.sh/html-to-image@^1.11.11",
+    "firebase/app": "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js",
+    "firebase/firestore": "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js",
+    "firebase/auth": "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js",
+    "firebase/": "https://esm.sh/firebase@^12.7.0/"
+  }
+}
+</script>
+</head>
+  <body class="no-select scroll-container">
+    <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
+  </body>
+</html>

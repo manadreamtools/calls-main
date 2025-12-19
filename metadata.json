@@ -1,0 +1,8 @@
+{
+  "name": "Manadream Calls",
+  "description": "A field-ops optimized CRM for high-volume calling, tracking leads from acquisition to onboarding.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}

@@ -1,0 +1,458 @@
+
+import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
+import { Lead, LeadStage, HistoryRecord, AppSettings } from '../types';
+import { BRANCHES, VEHICLE_TYPES } from '../constants';
+import { auth, db } from '../firebase'; // Keep import but might not use if DEMO_MODE
+import {
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut,
+  updateProfile,
+  signInWithPopup,
+  GoogleAuthProvider
+} from 'firebase/auth';
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  doc,
+  onSnapshot,
+  query,
+  orderBy
+} from 'firebase/firestore';
+import { MOCK_LEADS } from '../mockData';
+
+// --- CONFIGURATION ---
+const DEMO_MODE = true; // TOGGLE THIS TO FALSE TO RESTORE FIREBASE
+// ---------------------
+
+interface User {
+  uid: string;
+  username: string;
+  email: string | null;
+  name: string;
+  role: 'Admin' | 'Agent';
+}
+
+interface AppContextType {
+  leads: Lead[];
+  settings: AppSettings;
+  addLead: (lead: Omit<Lead, 'id' | 'callAttempts' | 'history' | 'lastCallDate' | 'nextFollowUp' | 'stage'>) => Promise<void>;
+  updateLead: (id: string, updates: Partial<Lead>) => Promise<void>;
+  recordCall: (id: string, outcome: string, note?: string, duration?: number, customFollowUp?: string) => Promise<void>;
+  moveStage: (id: string, stage: LeadStage, reason?: string) => Promise<void>;
+  updateSettings: (newSettings: Partial<AppSettings>) => void;
+  toggleSettingItemStatus: (category: string, item: string) => void;
+  resetAllData: () => void;
+  markAttendance: (id: string, status: 'present' | 'absent') => Promise<void>;
+
+  exportLeads: (format: 'json' | 'csv' | 'vcf', filter?: 'all' | 'new') => void;
+  importLeads: (file: File) => Promise<boolean>;
+
+  activeCallLead: Lead | null;
+  startCall: (lead: Lead) => void;
+  endCall: () => void;
+  clearActiveCall: () => void;
+  isCallOutcomeModalOpen: boolean;
+  setCallOutcomeModalOpen: (open: boolean) => void;
+
+  editingLead: Lead | null;
+  setEditingLead: (lead: Lead | null) => void;
+
+  isAuthenticated: boolean;
+  currentUser: User | null;
+  login: (email: string, password: string) => Promise<boolean>;
+  signUp: (userData: { name: string, email: string, password: string }) => Promise<boolean>;
+  googleLogin: () => Promise<void>;
+  logout: () => void;
+}
+
+const AppContext = createContext<AppContextType | undefined>(undefined);
+
+const DEFAULT_SETTINGS: AppSettings = {
+  branches: BRANCHES,
+  vehicleTypes: VEHICLE_TYPES,
+  workingModes: ['Bike', 'Van', 'Auto', 'Store', 'IHS'],
+  onboardingChecklist: ['KYC Documents', 'Vehicle Inspection', 'Background Check'],
+  maxCallAttempts: 3,
+  followUpDelayDays: 3,
+  callOutcomes: [
+    'Connected - Interested',
+    'Connected - Not Interested',
+    'Not Answering',
+    'Busy',
+    'Switched Off',
+    'Invalid Number'
+  ],
+  deboardReasons: ['Not Interested', 'Fake Lead', 'Competitor Joined', 'Documents Missing', 'Bad Behavior'],
+  trainingStatuses: ['Scheduled', 'In Progress', 'Completed', 'Dropped'],
+  callers: ['System'],
+  disabledItems: {}
+};
+
+export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [activeCallLead, setActiveCallLead] = useState<Lead | null>(null);
+  const [editingLead, setEditingLead] = useState<Lead | null>(null);
+  const [isCallOutcomeModalOpen, setCallOutcomeModalOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const saved = localStorage.getItem('manadream_settings');
+    return saved ? JSON.parse(saved) : DEFAULT_SETTINGS;
+  });
+
+  // --- LOCAL STORAGE HELPERS (DEMO MODE) ---
+  const saveLeadsToLocal = (newLeads: Lead[]) => {
+    localStorage.setItem('manadream_leads', JSON.stringify(newLeads));
+    setLeads(newLeads);
+  };
+
+  const getLeadsFromLocal = (): Lead[] => {
+    const saved = localStorage.getItem('manadream_leads');
+    if (saved) return JSON.parse(saved);
+    // Initialize with mock data if empty
+    localStorage.setItem('manadream_leads', JSON.stringify(MOCK_LEADS));
+    return MOCK_LEADS;
+  };
+
+  // Listen for Auth Changes
+  useEffect(() => {
+    if (DEMO_MODE) {
+      // Auto-login as demo user
+      const demoUser: User = {
+        uid: 'demo-user-123',
+        username: 'demo',
+        email: 'demo@manadream.com',
+        name: 'Demo Officer',
+        role: 'Admin'
+      };
+      setCurrentUser(demoUser);
+      setIsAuthenticated(true);
+      return;
+    }
+
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        setCurrentUser({
+          uid: firebaseUser.uid,
+          username: firebaseUser.email?.split('@')[0] || 'user',
+          email: firebaseUser.email,
+          name: firebaseUser.displayName || 'Officer',
+          role: 'Admin'
+        });
+        setIsAuthenticated(true);
+      } else {
+        setCurrentUser(null);
+        setIsAuthenticated(false);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Listen for Firestore Leads / Load Local Leads
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    if (DEMO_MODE) {
+      // Initial load from local storage
+      setLeads(getLeadsFromLocal());
+      return;
+    }
+
+    const q = query(collection(db, "leads"), orderBy("lastCallDate", "desc"));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const leadsData: Lead[] = [];
+      snapshot.forEach((doc) => {
+        leadsData.push({ id: doc.id, ...doc.data() } as Lead);
+      });
+      setLeads(leadsData);
+    });
+    return () => unsubscribe();
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    localStorage.setItem('manadream_settings', JSON.stringify(settings));
+  }, [settings]);
+
+  // Auth Functions
+  const login = async (email: string, password: string): Promise<boolean> => {
+    if (DEMO_MODE) return true;
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      return true;
+    } catch (e) {
+      console.error(e);
+      return false;
+    }
+  };
+
+  const signUp = async (userData: { name: string, email: string, password: string }): Promise<boolean> => {
+    if (DEMO_MODE) return true;
+    try {
+      const res = await createUserWithEmailAndPassword(auth, userData.email, userData.password);
+      await updateProfile(res.user, { displayName: userData.name });
+      return true;
+    } catch (e) {
+      console.error(e);
+      return false;
+    }
+  };
+
+  const googleLogin = async () => {
+    if (DEMO_MODE) return;
+    const provider = new GoogleAuthProvider();
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const logout = () => {
+    if (DEMO_MODE) {
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+      // window.location.reload(); // Optional reset
+    } else {
+      signOut(auth);
+    }
+  };
+
+  // Data Operations
+  const addLead = async (newLeadData: Omit<Lead, 'id' | 'callAttempts' | 'history' | 'lastCallDate' | 'nextFollowUp' | 'stage'>) => {
+    const now = new Date().toISOString();
+    const leadBase = {
+      ...newLeadData,
+      callAttempts: 0,
+      history: [{ id: 'init-' + Date.now(), date: now, type: 'creation', outcome: 'Lead Created' } as HistoryRecord],
+      lastCallDate: null,
+      nextFollowUp: null,
+      stage: LeadStage.NEW,
+      checklistStatus: {},
+      attendanceLog: {},
+      isExported: false
+    };
+
+    if (DEMO_MODE) {
+      const newLead: Lead = { ...leadBase, id: 'local-' + Date.now() };
+      saveLeadsToLocal([newLead, ...leads]);
+    } else {
+      await addDoc(collection(db, "leads"), leadBase);
+    }
+  };
+
+  const updateLead = async (id: string, updates: Partial<Lead>) => {
+    if (DEMO_MODE) {
+      const updatedLeads = leads.map(l => l.id === id ? { ...l, ...updates } : l);
+      saveLeadsToLocal(updatedLeads);
+    } else {
+      const leadRef = doc(db, "leads", id);
+      await updateDoc(leadRef, updates);
+    }
+  };
+
+  const recordCall = async (id: string, outcome: string, note?: string, duration?: number, customFollowUp?: string) => {
+    const lead = leads.find(l => l.id === id);
+    if (!lead) return;
+
+    const now = new Date();
+    const newHistory: HistoryRecord = {
+      id: Date.now().toString(),
+      date: now.toISOString(),
+      type: 'call',
+      outcome,
+      note,
+      duration
+    };
+
+    let nextFollowUpDate = new Date();
+    if (customFollowUp) {
+      nextFollowUpDate = new Date(customFollowUp);
+    } else {
+      nextFollowUpDate.setDate(nextFollowUpDate.getDate() + settings.followUpDelayDays);
+    }
+
+    const isoFollowUp = nextFollowUpDate.toISOString();
+    const updates = {
+      callAttempts: (lead.callAttempts || 0) + 1,
+      lastCallDate: now.toISOString(),
+      nextFollowUp: isoFollowUp,
+      reminderTime: isoFollowUp,
+      history: [newHistory, ...(lead.history || [])]
+    };
+
+    if (DEMO_MODE) {
+      updateLead(id, updates);
+    } else {
+      await updateLead(id, updates);
+    }
+  };
+
+  const moveStage = async (id: string, stage: LeadStage, reason?: string) => {
+    const lead = leads.find(l => l.id === id);
+    if (!lead || lead.stage === stage) return;
+
+    const stageHistory: HistoryRecord = {
+      id: Math.random().toString(36).substr(2, 9),
+      date: new Date().toISOString(),
+      type: 'stage',
+      outcome: `Stage Change: ${lead.stage} → ${stage}`,
+      stageFrom: lead.stage,
+      stageTo: stage,
+      note: reason
+    };
+
+    const updates: Partial<Lead> = {
+      stage,
+      exitReason: reason || lead.exitReason,
+      history: [stageHistory, ...(lead.history || [])]
+    };
+
+    if (stage === LeadStage.TRAINING && !lead.trainingStartDate) {
+      updates.trainingStartDate = new Date().toISOString();
+    }
+    if (stage === LeadStage.COMPLETE) {
+      updates.joiningDate = new Date().toISOString();
+      updates.totalAttendanceDays = 0;
+      updates.attendanceLog = {};
+    }
+
+    if (DEMO_MODE) {
+      updateLead(id, updates);
+    } else {
+      await updateLead(id, updates);
+    }
+  };
+
+  const markAttendance = async (id: string, status: 'present' | 'absent') => {
+    const lead = leads.find(l => l.id === id);
+    if (!lead) return;
+
+    const now = new Date();
+    const dateKey = now.toISOString().split('T')[0];
+    const newLog = { ...(lead.attendanceLog || {}), [dateKey]: status };
+    let newTotal = lead.totalAttendanceDays || 0;
+    if (status === 'present') newTotal++;
+
+    const attendanceHistory: HistoryRecord = {
+      id: Date.now().toString(),
+      date: now.toISOString(),
+      type: 'attendance',
+      outcome: `Attendance: ${status.toUpperCase()}`,
+      note: status === 'present' ? `Day ${newTotal} present` : 'Candidate marked absent'
+    };
+
+    const updates = {
+      lastAttendanceDate: now.toISOString(),
+      totalAttendanceDays: newTotal,
+      attendanceLog: newLog,
+      history: [attendanceHistory, ...(lead.history || [])]
+    };
+
+    if (DEMO_MODE) {
+      updateLead(id, updates);
+    } else {
+      await updateLead(id, updates);
+    }
+  };
+
+  const exportLeads = (format: 'json' | 'csv' | 'vcf', filter: 'all' | 'new' = 'all') => {
+    const leadsToExport = filter === 'new' ? leads.filter(l => !l.isExported) : leads;
+    if (leadsToExport.length === 0) return;
+
+    let dataStr = '';
+    let fileName = `manadream_${filter}_${new Date().toISOString().split('T')[0]}`;
+    let mimeType = 'text/plain';
+
+    if (format === 'json') {
+      dataStr = JSON.stringify({ leads: leadsToExport, settings, version: '2.0' }, null, 2);
+      fileName += '.json';
+      mimeType = 'application/json';
+    } else if (format === 'csv') {
+      const headers = ['Name', 'Mobile', 'Mode', 'Area', 'Branch', 'Stage'];
+      const rows = leadsToExport.map(l => [l.name, l.mobile, l.workingMode, l.area, l.branch, l.stage]);
+      dataStr = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      fileName += '.csv';
+      mimeType = 'text/csv';
+    }
+
+    const blob = new Blob([dataStr], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importLeads = async (file: File): Promise<boolean> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const data = JSON.parse(e.target?.result as string);
+          if (data.leads && Array.isArray(data.leads)) {
+            if (DEMO_MODE) {
+              const newLeads = data.leads.map((l: any) => ({ ...l, id: 'imported-' + Date.now() + Math.random() }));
+              saveLeadsToLocal([...newLeads, ...leads]);
+            } else {
+              for (const l of data.leads) {
+                await addDoc(collection(db, "leads"), { ...l, id: undefined });
+              }
+            }
+            resolve(true);
+          } else resolve(false);
+        } catch (err) { resolve(false); }
+      };
+      reader.readAsText(file);
+    });
+  };
+
+  const updateSettings = (newSettings: Partial<AppSettings>) => setSettings(prev => ({ ...prev, ...newSettings }));
+  const toggleSettingItemStatus = (category: string, item: string) => {
+    setSettings(prev => {
+      const currentDisabled = prev.disabledItems[category] || [];
+      const newDisabledList = currentDisabled.includes(item)
+        ? currentDisabled.filter(i => i !== item)
+        : [...currentDisabled, item];
+      return { ...prev, disabledItems: { ...prev.disabledItems, [category]: newDisabledList } };
+    });
+  };
+
+  const resetAllData = () => {
+    if (!confirm("This will clear your local settings. Cloud leads must be deleted in Firebase Console.")) return;
+    setSettings(DEFAULT_SETTINGS);
+    if (DEMO_MODE) {
+      localStorage.removeItem('manadream_leads');
+      setLeads([]);
+    }
+    localStorage.removeItem('manadream_settings');
+  };
+
+  const startCall = (lead: Lead) => {
+    if (activeCallLead) return;
+    setActiveCallLead(lead);
+    window.location.href = `tel:${lead.mobile}`;
+  };
+
+  const endCall = () => setCallOutcomeModalOpen(true);
+  const clearActiveCall = () => { setActiveCallLead(null); setCallOutcomeModalOpen(false); };
+
+  return (
+    <AppContext.Provider value={{
+      leads, settings, addLead, updateLead, recordCall, moveStage, updateSettings, toggleSettingItemStatus, resetAllData, markAttendance,
+      exportLeads, importLeads, activeCallLead, startCall, endCall, clearActiveCall, isCallOutcomeModalOpen, setCallOutcomeModalOpen,
+      editingLead, setEditingLead, isAuthenticated, currentUser, login, signUp, googleLogin, logout
+    }}>
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) throw new Error('useApp must be used within AppProvider');
+  return context;
+};
