@@ -1,27 +1,27 @@
 
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { 
-  ShieldCheck, 
-  Lock, 
-  User as UserIcon, 
-  ArrowRight, 
-  Sparkles, 
-  Loader2, 
-  Mail, 
-  Eye, 
+import {
+  ShieldCheck,
+  Lock,
+  User as UserIcon,
+  ArrowRight,
+  Sparkles,
+  Loader2,
+  Mail,
+  Eye,
   EyeOff,
   AlertCircle
 } from 'lucide-react';
 
 export const LoginDashboard = () => {
   const { login, signUp, googleLogin } = useApp();
-  
+
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -35,15 +35,15 @@ export const LoginDashboard = () => {
 
     try {
       if (authMode === 'login') {
-        const success = await login(formData.email, formData.password);
-        if (!success) setError('Authentication Failed. Check credentials.');
+        const errorMsg = await login(formData.email, formData.password);
+        if (errorMsg) setError(errorMsg);
       } else {
-        const success = await signUp({
+        const errorMsg = await signUp({
           name: formData.name,
           email: formData.email,
           password: formData.password
         });
-        if (!success) setError('Registration failed. Email may already be in use.');
+        if (errorMsg) setError(errorMsg);
       }
     } catch (err) {
       setError('Connection failure.');
@@ -64,7 +64,7 @@ export const LoginDashboard = () => {
             <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-900">Live Cloud Sync Active</span>
           </div>
           <h1 className="text-7xl md:text-[80px] font-black text-slate-900 tracking-tightest leading-none mb-6">
-            {authMode === 'login' ? 'portal' : 'create'}<br/>
+            {authMode === 'login' ? 'portal' : 'create'}<br />
             {authMode === 'login' ? 'access' : 'account'}
           </h1>
         </div>
@@ -79,18 +79,18 @@ export const LoginDashboard = () => {
             {authMode === 'signup' && (
               <div className="relative group">
                 <div className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400"><UserIcon size={20} /></div>
-                <input required type="text" placeholder="Full Name" className="w-full bg-slate-50/50 border border-slate-100 pl-14 pr-6 py-5 rounded-2xl font-bold text-sm outline-none focus:bg-white transition-all" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} />
+                <input required type="text" placeholder="Full Name" className="w-full bg-slate-50/50 border border-slate-100 pl-14 pr-6 py-5 rounded-2xl font-bold text-sm outline-none focus:bg-white transition-all" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} />
               </div>
             )}
 
             <div className="relative group">
               <div className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400"><Mail size={20} /></div>
-              <input required type="email" placeholder="Email Address" className="w-full bg-slate-50/50 border border-slate-100 pl-14 pr-6 py-5 rounded-2xl font-bold text-sm outline-none focus:bg-white transition-all" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} />
+              <input required type="email" placeholder="Email Address" className="w-full bg-slate-50/50 border border-slate-100 pl-14 pr-6 py-5 rounded-2xl font-bold text-sm outline-none focus:bg-white transition-all" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} />
             </div>
 
             <div className="relative group">
               <div className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400"><Lock size={20} /></div>
-              <input required type={showPassword ? 'text' : 'password'} placeholder="Security Key" className="w-full bg-slate-50/50 border border-slate-100 pl-14 pr-16 py-5 rounded-2xl font-bold text-sm outline-none focus:bg-white transition-all" value={formData.password} onChange={(e) => setFormData({...formData, password: e.target.value})} />
+              <input required type={showPassword ? 'text' : 'password'} placeholder="Security Key" className="w-full bg-slate-50/50 border border-slate-100 pl-14 pr-16 py-5 rounded-2xl font-bold text-sm outline-none focus:bg-white transition-all" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} />
               <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-300">{showPassword ? <EyeOff size={20} /> : <Eye size={20} />}</button>
             </div>
 
@@ -105,10 +105,18 @@ export const LoginDashboard = () => {
               <button type="submit" disabled={isLoading} className="w-full bg-slate-900 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl active:scale-95 transition-all flex items-center justify-center">
                 {isLoading ? <Loader2 size={24} className="animate-spin" /> : <div className="flex items-center space-x-3"><span>{authMode === 'login' ? 'Enter System' : 'Create Profile'}</span><ArrowRight size={20} /></div>}
               </button>
-              
+
               <div className="flex items-center py-2"><div className="h-px bg-slate-100 flex-1" /><span className="px-4 text-[9px] font-black text-slate-300 uppercase tracking-widest">or</span><div className="h-px bg-slate-100 flex-1" /></div>
 
-              <button type="button" onClick={googleLogin} disabled={isLoading} className="w-full bg-white border border-slate-100 text-slate-600 py-5 rounded-2xl font-bold text-sm shadow-sm active:scale-95 transition-all flex items-center justify-center space-x-3"><img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" className="w-5 h-5" alt="G" /><span>Continue with Google</span></button>
+              <button type="button" onClick={async () => {
+                setIsLoading(true);
+                setError('');
+                await googleLogin();
+                // Browser will redirect, isLoading stays true to show feedback
+              }} disabled={isLoading} className="w-full bg-white border border-slate-100 text-slate-600 py-5 rounded-2xl font-bold text-sm shadow-sm active:scale-95 transition-all flex items-center justify-center space-x-3">
+                {isLoading ? <Loader2 className="animate-spin text-slate-400" size={20} /> : <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" className="w-5 h-5" alt="G" />}
+                <span>{isLoading ? 'Redirecting to Google...' : 'Continue with Google'}</span>
+              </button>
             </div>
           </form>
         </div>

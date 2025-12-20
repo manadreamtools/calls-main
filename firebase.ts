@@ -1,46 +1,29 @@
-
-import { initializeApp, getApps, getApp } from "firebase/app";
+import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getAnalytics } from "firebase/analytics";
 
 /**
- * PASTE YOUR FIREBASE CONFIGURATION HERE
- * Get this from Project Settings > General > Your Apps > Web App
+ * FIREBASE CONFIGURATION
+ * Verified and Cleaned
  */
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyDPbbw6v8EFAqOJo3w-z_0Z0427UvmG8ok",
+  authDomain: "manadream-calls.firebaseapp.com",
+  databaseURL: "https://manadream-calls-default-rtdb.firebaseio.com",
+  projectId: "manadream-calls",
+  storageBucket: "manadream-calls.firebasestorage.app",
+  messagingSenderId: "359140981832",
+  appId: "1:359140981832:web:32b0be52503547da4b6c7d",
+  measurementId: "G-B66F1922L2"
 };
 
-// Initialize Firebase only if config is valid to avoid crashes
-let app;
-let auth;
-let db;
+// Initialize App
+const app = initializeApp(firebaseConfig);
 
-try {
-  // Basic check to see if config is still default placeholders
-  if (firebaseConfig.apiKey === "YOUR_API_KEY") {
-    console.warn("Firebase config is missing. App should run in Demo Mode.");
-    // Create a dummy app object or let it fail gracefully if called
-    // We will just not initialize services to avoid SDK errors
-    app = null;
-    auth = null;
-    db = null;
-  } else {
-    app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-    auth = getAuth(app);
-    db = getFirestore(app);
-  }
-} catch (error) {
-  console.warn("Firebase initialization failed:", error);
-  app = null;
-  auth = null;
-  db = null;
-}
+// Initialize Services
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+export const analytics = getAnalytics(app);
 
-export { auth, db };
 export default app;

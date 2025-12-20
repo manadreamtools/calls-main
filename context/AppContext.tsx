@@ -1,15 +1,15 @@
-
-import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Lead, LeadStage, HistoryRecord, AppSettings } from '../types';
 import { BRANCHES, VEHICLE_TYPES } from '../constants';
-import { auth, db } from '../firebase'; // Keep import but might not use if DEMO_MODE
+import { auth, db } from '../firebase';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   signOut,
   updateProfile,
-  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider
 } from 'firebase/auth';
 import {
@@ -19,13 +19,13 @@ import {
   doc,
   onSnapshot,
   query,
-  orderBy
+  orderBy,
+  limit
 } from 'firebase/firestore';
 import { MOCK_LEADS } from '../mockData';
 
 // --- CONFIGURATION ---
-const DEMO_MODE = true; // TOGGLE THIS TO FALSE TO RESTORE FIREBASE
-// ---------------------
+const DEMO_MODE = false;
 
 interface User {
   uid: string;
@@ -60,10 +60,16 @@ interface AppContextType {
   editingLead: Lead | null;
   setEditingLead: (lead: Lead | null) => void;
 
+  autoDialMode: boolean;
+  setAutoDialMode: (mode: boolean) => void;
+  dialQueue: Lead[];
+  setDialQueue: (queue: Lead[]) => void;
+
   isAuthenticated: boolean;
+  authLoading: boolean;
   currentUser: User | null;
-  login: (email: string, password: string) => Promise<boolean>;
-  signUp: (userData: { name: string, email: string, password: string }) => Promise<boolean>;
+  login: (email: string, password: string) => Promise<string | null>;
+  signUp: (userData: { name: string, email: string, password: string }) => Promise<string | null>;
   googleLogin: () => Promise<void>;
   logout: () => void;
 }
@@ -96,14 +102,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [activeCallLead, setActiveCallLead] = useState<Lead | null>(null);
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [isCallOutcomeModalOpen, setCallOutcomeModalOpen] = useState(false);
+
+  // Auto-Dialer State
+  const [autoDialMode, setAutoDialMode] = useState(false);
+  const [dialQueue, setDialQueue] = useState<Lead[]>([]);
+
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [settings, setSettings] = useState<AppSettings>(() => {
     const saved = localStorage.getItem('manadream_settings');
     return saved ? JSON.parse(saved) : DEFAULT_SETTINGS;
   });
 
-  // --- LOCAL STORAGE HELPERS (DEMO MODE) ---
   const saveLeadsToLocal = (newLeads: Lead[]) => {
     localStorage.setItem('manadream_leads', JSON.stringify(newLeads));
     setLeads(newLeads);
@@ -112,56 +123,67 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const getLeadsFromLocal = (): Lead[] => {
     const saved = localStorage.getItem('manadream_leads');
     if (saved) return JSON.parse(saved);
-    // Initialize with mock data if empty
     localStorage.setItem('manadream_leads', JSON.stringify(MOCK_LEADS));
     return MOCK_LEADS;
   };
 
-  // Listen for Auth Changes
+  // --- AUTHENTICATION ---
   useEffect(() => {
-    if (DEMO_MODE) {
-      // Auto-login as demo user
-      const demoUser: User = {
-        uid: 'demo-user-123',
-        username: 'demo',
-        email: 'demo@manadream.com',
-        name: 'Demo Officer',
-        role: 'Admin'
-      };
-      setCurrentUser(demoUser);
-      setIsAuthenticated(true);
-      return;
-    }
+    let unsubscribe: () => void;
 
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser) {
-        setCurrentUser({
-          uid: firebaseUser.uid,
-          username: firebaseUser.email?.split('@')[0] || 'user',
-          email: firebaseUser.email,
-          name: firebaseUser.displayName || 'Officer',
-          role: 'Admin'
-        });
+    const initAuth = async () => {
+      if (DEMO_MODE) {
+        const demoUser: User = { uid: 'demo', username: 'demo', email: 'demo@mana.com', name: 'Demo User', role: 'Admin' };
+        setCurrentUser(demoUser);
         setIsAuthenticated(true);
-      } else {
-        setCurrentUser(null);
-        setIsAuthenticated(false);
+        setAuthLoading(false);
+        return;
       }
-    });
-    return () => unsubscribe();
+
+      try {
+        // Ensure redirect is processed BEFORE we listen to auth state
+        // This prevents a "flash" of null state if onAuthStateChanged fires before redirect resolves
+        await getRedirectResult(auth);
+      } catch (error) {
+        console.error("Google Redirect Error:", error);
+      }
+
+      unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+        if (firebaseUser) {
+          setCurrentUser({
+            uid: firebaseUser.uid,
+            username: firebaseUser.email?.split('@')[0] || 'user',
+            email: firebaseUser.email,
+            name: firebaseUser.displayName || 'Officer',
+            role: 'Admin'
+          });
+          setIsAuthenticated(true);
+        } else {
+          setCurrentUser(null);
+          setIsAuthenticated(false);
+        }
+        setAuthLoading(false);
+      });
+    };
+
+    initAuth();
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
-  // Listen for Firestore Leads / Load Local Leads
+  // --- DATA LOADING ---
   useEffect(() => {
     if (!isAuthenticated) return;
 
     if (DEMO_MODE) {
-      // Initial load from local storage
       setLeads(getLeadsFromLocal());
       return;
     }
 
-    const q = query(collection(db, "leads"), orderBy("lastCallDate", "desc"));
+    // Optimized Query: Limit to 100 recent leads
+    const q = query(collection(db, "leads"), orderBy("lastCallDate", "desc"), limit(100));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const leadsData: Lead[] = [];
       snapshot.forEach((doc) => {
@@ -176,37 +198,38 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     localStorage.setItem('manadream_settings', JSON.stringify(settings));
   }, [settings]);
 
-  // Auth Functions
-  const login = async (email: string, password: string): Promise<boolean> => {
-    if (DEMO_MODE) return true;
+  // --- AUTH ACTIONS ---
+  const login = async (email: string, password: string): Promise<string | null> => {
+    if (DEMO_MODE) return null;
     try {
       await signInWithEmailAndPassword(auth, email, password);
-      return true;
-    } catch (e) {
+      return null;
+    } catch (e: any) {
       console.error(e);
-      return false;
+      return e.message || "Authentication failed";
     }
   };
 
-  const signUp = async (userData: { name: string, email: string, password: string }): Promise<boolean> => {
-    if (DEMO_MODE) return true;
+  const signUp = async (userData: { name: string, email: string, password: string }): Promise<string | null> => {
+    if (DEMO_MODE) return null;
     try {
       const res = await createUserWithEmailAndPassword(auth, userData.email, userData.password);
       await updateProfile(res.user, { displayName: userData.name });
-      return true;
-    } catch (e) {
+      return null;
+    } catch (e: any) {
       console.error(e);
-      return false;
+      return e.message || "Registration failed";
     }
   };
 
-  const googleLogin = async () => {
+  const googleLogin = async (): Promise<void> => {
     if (DEMO_MODE) return;
     const provider = new GoogleAuthProvider();
     try {
-      await signInWithPopup(auth, provider);
-    } catch (e) {
-      console.error(e);
+      // Clean Redirect Flow
+      await signInWithRedirect(auth, provider);
+    } catch (e: any) {
+      console.error("Google Login Error:", e);
     }
   };
 
@@ -214,13 +237,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (DEMO_MODE) {
       setIsAuthenticated(false);
       setCurrentUser(null);
-      // window.location.reload(); // Optional reset
     } else {
       signOut(auth);
     }
   };
 
-  // Data Operations
+  // --- DATA OPERATIONS (UNCHANGED LOGIC, JUST CLEANED) ---
   const addLead = async (newLeadData: Omit<Lead, 'id' | 'callAttempts' | 'history' | 'lastCallDate' | 'nextFollowUp' | 'stage'>) => {
     const now = new Date().toISOString();
     const leadBase = {
@@ -283,11 +305,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       history: [newHistory, ...(lead.history || [])]
     };
 
-    if (DEMO_MODE) {
-      updateLead(id, updates);
-    } else {
-      await updateLead(id, updates);
-    }
+    if (DEMO_MODE) updateLead(id, updates);
+    else await updateLead(id, updates);
   };
 
   const moveStage = async (id: string, stage: LeadStage, reason?: string) => {
@@ -310,20 +329,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       history: [stageHistory, ...(lead.history || [])]
     };
 
-    if (stage === LeadStage.TRAINING && !lead.trainingStartDate) {
-      updates.trainingStartDate = new Date().toISOString();
-    }
+    if (stage === LeadStage.TRAINING && !lead.trainingStartDate) updates.trainingStartDate = new Date().toISOString();
     if (stage === LeadStage.COMPLETE) {
       updates.joiningDate = new Date().toISOString();
       updates.totalAttendanceDays = 0;
       updates.attendanceLog = {};
     }
 
-    if (DEMO_MODE) {
-      updateLead(id, updates);
-    } else {
-      await updateLead(id, updates);
-    }
+    if (DEMO_MODE) updateLead(id, updates);
+    else await updateLead(id, updates);
   };
 
   const markAttendance = async (id: string, status: 'present' | 'absent') => {
@@ -351,11 +365,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       history: [attendanceHistory, ...(lead.history || [])]
     };
 
-    if (DEMO_MODE) {
-      updateLead(id, updates);
-    } else {
-      await updateLead(id, updates);
-    }
+    if (DEMO_MODE) updateLead(id, updates);
+    else await updateLead(id, updates);
   };
 
   const exportLeads = (format: 'json' | 'csv' | 'vcf', filter: 'all' | 'new' = 'all') => {
@@ -398,9 +409,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
               const newLeads = data.leads.map((l: any) => ({ ...l, id: 'imported-' + Date.now() + Math.random() }));
               saveLeadsToLocal([...newLeads, ...leads]);
             } else {
-              for (const l of data.leads) {
-                await addDoc(collection(db, "leads"), { ...l, id: undefined });
-              }
+              for (const l of data.leads) await addDoc(collection(db, "leads"), { ...l, id: undefined });
             }
             resolve(true);
           } else resolve(false);
@@ -444,7 +453,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     <AppContext.Provider value={{
       leads, settings, addLead, updateLead, recordCall, moveStage, updateSettings, toggleSettingItemStatus, resetAllData, markAttendance,
       exportLeads, importLeads, activeCallLead, startCall, endCall, clearActiveCall, isCallOutcomeModalOpen, setCallOutcomeModalOpen,
-      editingLead, setEditingLead, isAuthenticated, currentUser, login, signUp, googleLogin, logout
+      editingLead, setEditingLead, autoDialMode, setAutoDialMode, dialQueue, setDialQueue, isAuthenticated, authLoading, currentUser, login, signUp, googleLogin, logout
     }}>
       {children}
     </AppContext.Provider>
