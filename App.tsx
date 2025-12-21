@@ -38,6 +38,7 @@ const AttendanceDashboard = React.lazy(() => import('./pages/AttendanceDashboard
 const LoginDashboard = React.lazy(() => import('./pages/LoginDashboard').then(module => ({ default: module.LoginDashboard })));
 const OperationalDashboard = React.lazy(() => import('./pages/OperationalDashboard').then(module => ({ default: module.OperationalDashboard })));
 const ProfileDashboard = React.lazy(() => import('./pages/ProfileDashboard').then(module => ({ default: module.ProfileDashboard })));
+const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
 
 const LoadingSpinner = ({ label }: { label?: string }) => (
   <div className="min-h-screen flex items-center justify-center bg-[#fdfdff]">
@@ -523,6 +524,7 @@ const MainDashboard = () => {
       case 'analytics': return <AnalyticsDashboard />;
       case 'settings': return <SettingsDashboard />;
       case 'profile': return <ProfileDashboard />;
+      case 'admin': return <AdminDashboard onNavigate={navigateTo} />;
       default: return <OperationalDashboard onNavigate={navigateTo} />;
     }
   };

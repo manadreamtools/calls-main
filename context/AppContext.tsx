@@ -24,6 +24,7 @@ import {
   limit,
   getDoc,
   setDoc,
+  deleteDoc,
   where
 } from 'firebase/firestore';
 import { MOCK_LEADS } from '../mockData';
@@ -49,6 +50,7 @@ interface AppContextType {
   updateSettings: (newSettings: Partial<AppSettings>) => void;
   toggleSettingItemStatus: (category: string, item: string) => void;
   resetAllData: () => void;
+  deleteUser: (userId: string) => Promise<void>;
   markAttendance: (id: string, status: 'present' | 'absent') => Promise<void>;
 
   exportLeads: (format: 'json' | 'csv' | 'vcf', filter?: 'all' | 'new') => void;
@@ -502,6 +504,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     localStorage.removeItem('manadream_settings');
   };
 
+  const deleteUser = async (userId: string) => {
+    if (DEMO_MODE || currentUser?.role !== 'Admin') return;
+    if (confirm("Are you sure you want to remove this agent? They will lose access.")) {
+      try {
+        await deleteDoc(doc(db, "users", userId));
+      } catch (e) {
+        console.error("Error deleting user:", e);
+        alert("Failed to delete user.");
+      }
+    }
+  };
+
   const startCall = (lead: Lead) => {
     if (activeCallLead) return;
     setActiveCallLead(lead);
@@ -513,7 +527,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   return (
     <AppContext.Provider value={{
-      leads, settings, addLead, updateLead, recordCall, moveStage, updateSettings, toggleSettingItemStatus, resetAllData, markAttendance,
+      leads, settings, addLead, updateLead, recordCall, moveStage, updateSettings, toggleSettingItemStatus, resetAllData, deleteUser, markAttendance,
       exportLeads, importLeads, activeCallLead, startCall, endCall, clearActiveCall, isCallOutcomeModalOpen, setCallOutcomeModalOpen,
       editingLead, setEditingLead, autoDialMode, setAutoDialMode, dialQueue, setDialQueue, isAuthenticated, authLoading, currentUser, login, signUp, googleLogin, logout
     }}>
