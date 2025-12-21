@@ -75,6 +75,15 @@ export interface Lead {
 
   exitReason?: string;
   isExported?: boolean; // Track if lead has been exported/saved
+
+  // Multi-Tenancy
+  userId: string; // Creator of lead
+  userName: string; // For display
+  organizationId: string; // SaaS: which Org owns this lead
+
+  // Round Robin Assignment
+  assignedTo?: string; // Agent UID who is assigned this lead
+  assignedAt?: string; // ISO timestamp of assignment
 }
 
 export interface AppSettings {
@@ -105,6 +114,20 @@ export interface Organization {
   ownerId: string;
   createdAt: string;
   subscriptionPlan: 'free' | 'pro';
+}
+
+export interface Invite {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  code: string;
+  role: 'Agent' | 'Admin';
+  createdAt: string;
+  expiresAt: string;
+  maxUses?: number; // Optional: limit usage
+  usedCount: number;
+  createdBy: string;
+  status: 'active' | 'revoked' | 'expired';
 }
 
 export interface User {

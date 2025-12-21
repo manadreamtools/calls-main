@@ -1,16 +1,42 @@
 
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { Trash2, User, Search, Shield, ShieldAlert, ArrowLeft } from 'lucide-react';
+import { useOrg } from '../context/OrganizationContext';
+import { Trash2, User, Search, Shield, ShieldAlert, ArrowLeft, UserPlus, X, Copy, Check } from 'lucide-react';
 import { collection, getDocs, orderBy, query, where, deleteDoc, doc } from 'firebase/firestore';
 import { LeadStage, Lead, User as UserType } from '../types';
 import { db } from '../firebase';
 
 export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => void }) => {
     const { currentUser, deleteUser } = useApp();
+    const { createInvite, checkCanAddAgent } = useOrg();
     const [users, setUsers] = useState<UserType[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const [inviteLink, setInviteLink] = useState('');
+    const [generatingInvite, setGeneratingInvite] = useState(false);
+
+    const handleInvite = async () => {
+        setGeneratingInvite(true);
+        try {
+            // Check if we can add more agents
+            const check = await checkCanAddAgent();
+            if (!check.allowed) {
+                alert(check.reason || "Cannot add more agents");
+                setGeneratingInvite(false);
+                return;
+            }
+
+            const code = await createInvite();
+            const link = window.location.origin + "/join?code=" + code;
+            setInviteLink(link);
+        } catch (e) {
+            console.error(e);
+            alert("Failed to create invite");
+        } finally {
+            setGeneratingInvite(false);
+        }
+    };
 
     useEffect(() => {
         const fetchUsers = async () => {
@@ -67,13 +93,57 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
                         <h1 className="text-2xl font-black text-slate-900 tracking-tight">Team Management</h1>
                         <p className="text-slate-500 font-medium mt-1 text-sm">Manage agents and permissions</p>
                     </div>
-                    <button
-                        onClick={() => onNavigate('menu')}
-                        className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center hover:bg-slate-100 active:scale-95 transition-all"
-                    >
-                        <ArrowLeft size={20} className="text-slate-600" />
-                    </button>
+                    <div className="flex gap-2">
+                        {/* Invite Button */}
+                        <button
+                            onClick={handleInvite}
+                            disabled={generatingInvite}
+                            className="h-10 px-4 bg-indigo-600 text-white rounded-xl font-bold text-sm shadow-lg shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition-all flex items-center gap-2"
+                        >
+                            {generatingInvite ? 'Creating...' : <><UserPlus size={18} /> Invite Agent</>}
+                        </button>
+
+                        <button
+                            onClick={() => onNavigate('menu')}
+                            className="w-10 h-10 rounded-xl bg-slate-50 flex items-center justify-center hover:bg-slate-100 active:scale-95 transition-all"
+                        >
+                            <ArrowLeft size={20} className="text-slate-600" />
+                        </button>
+                    </div>
                 </div>
+
+                {/* Invite Modal Overlay */}
+                {inviteLink && (
+                    <div className="fixed inset-0 bg-black/20 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                        <div className="bg-white p-6 rounded-2xl shadow-2xl max-w-sm w-full border border-slate-100 animation-premium-glide">
+                            <div className="flex justify-between items-center mb-4">
+                                <h3 className="font-bold text-slate-900">Invite Link Created</h3>
+                                <button onClick={() => setInviteLink('')} className="p-1 hover:bg-slate-100 rounded-lg transition-colors">
+                                    <X size={20} className="text-slate-400" />
+                                </button>
+                            </div>
+                            <p className="text-xs text-slate-500 mb-3 font-medium">Share this link with your new agent. It expires in 7 days.</p>
+
+                            <div className="flex gap-2">
+                                <input
+                                    readOnly
+                                    value={inviteLink}
+                                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-600 select-all outline-none"
+                                />
+                                <button
+                                    onClick={() => {
+                                        navigator.clipboard.writeText(inviteLink);
+                                        // Optional: Show toast
+                                    }}
+                                    className="bg-slate-900 text-white p-2 rounded-xl hover:bg-black transition-colors"
+                                    title="Copy to Clipboard"
+                                >
+                                    <Copy size={16} />
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 <div className="relative">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { OrganizationProvider, useOrg } from './context/OrganizationContext';
 import { CreateOrganization } from './pages/CreateOrganization';
+import { JoinOrganization } from './pages/JoinOrganization';
 import { FaceCapture } from './components/FaceCapture';
 import { Modal } from './components/Modal';
 import { LeadStage, Lead } from './types';
@@ -43,6 +44,7 @@ const LoginDashboard = React.lazy(() => import('./pages/LoginDashboard').then(mo
 const OperationalDashboard = React.lazy(() => import('./pages/OperationalDashboard').then(module => ({ default: module.OperationalDashboard })));
 const ProfileDashboard = React.lazy(() => import('./pages/ProfileDashboard').then(module => ({ default: module.ProfileDashboard })));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard').then(module => ({ default: module.AdminDashboard })));
+const BillingDashboard = React.lazy(() => import('./pages/BillingDashboard').then(module => ({ default: module.BillingDashboard })));
 
 const LoadingSpinner = ({ label }: { label?: string }) => (
   <div className="min-h-screen flex items-center justify-center bg-[#fdfdff]">
@@ -570,6 +572,7 @@ const MainDashboard = () => {
       case 'settings': return <SettingsDashboard />;
       case 'profile': return <ProfileDashboard />;
       case 'admin': return <AdminDashboard onNavigate={navigateTo} />;
+      case 'billing': return <BillingDashboard onNavigate={navigateTo} />;
       default: return <OperationalDashboard onNavigate={navigateTo} />;
     }
   };
@@ -632,6 +635,28 @@ const AppContent = () => {
 // Refactored to allow context usage
 const AuthWrapper = () => {
   const { isAuthenticated } = useApp();
+  const urlParams = new URLSearchParams(window.location.search);
+  // const isJoinPage = window.location.pathname === '/join'; // This variable is no longer directly used
+
+  // Special case: If viewing /join, we allow access to that specific page component which handles its own auth logic/display
+  // However, our current router is manual.
+  // Let's implement a simple router check here.
+
+  const [currentPath, setCurrentPath] = useState(window.location.pathname);
+
+  useEffect(() => {
+    const handlePop = () => setCurrentPath(window.location.pathname);
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
+  }, []);
+
+  if (currentPath === '/join') {
+    return (
+      <OrganizationProvider>
+        <JoinOrganization />
+      </OrganizationProvider>
+    );
+  }
 
   if (!isAuthenticated) return <LoginDashboard />;
 
@@ -642,16 +667,16 @@ const AuthWrapper = () => {
   );
 };
 
+import { ErrorBoundary } from './components/ErrorBoundary';
+
 export default function App() {
   return (
-    <div className="min-h-screen flex flex-col font-sans select-none no-select bg-[#fdfdff]">
-      <Suspense fallback={<LoadingSpinner />}>
-        {/* We need AppProvider first to get currentUser */}
-        <AppProvider>
-          {/* Then Auth Wrapper Logic */}
+    <ErrorBoundary>
+      <AppProvider>
+        <Suspense fallback={<div className="h-screen w-full flex items-center justify-center bg-[#fdfdff]"><div className="animate-pulse font-bold text-indigo-600">Loading Application...</div></div>}>
           <AuthWrapper />
-        </AppProvider>
-      </Suspense>
-    </div>
+        </Suspense>
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

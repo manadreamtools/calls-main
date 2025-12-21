@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { useOrg } from './OrganizationContext';
 import { Lead, LeadStage, HistoryRecord, AppSettings, User } from '../types';
 import { BRANCHES, VEHICLE_TYPES } from '../constants';
 import { auth, db } from '../firebase';
@@ -23,6 +24,7 @@ import {
   orderBy,
   limit,
   getDoc,
+  getDocs,
   setDoc,
   deleteDoc,
   where
@@ -304,7 +306,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       await signInWithPopup(auth, provider);
     } catch (e: any) {
       console.error("Google Login Error:", e);
-      throw e; // Propagate error to caller
+
+      // Provide user-friendly error messages
+      if (e.code === 'auth/popup-closed-by-user') {
+        throw new Error("Sign-in cancelled");
+      } else if (e.code === 'auth/unauthorized-domain') {
+        throw new Error("This domain is not authorized. Please contact admin.");
+      } else if (e.code === 'auth/popup-blocked') {
+        throw new Error("Popup was blocked. Please allow popups for this site.");
+      } else {
+        throw new Error(e.message || "Google sign-in failed");
+      }
     }
   };
 
@@ -320,6 +332,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // --- DATA OPERATIONS (UNCHANGED LOGIC, JUST CLEANED) ---
   const addLead = async (newLeadData: Omit<Lead, 'id' | 'callAttempts' | 'history' | 'lastCallDate' | 'nextFollowUp' | 'stage'>) => {
     if (!currentUser) return;
+
+    // Check plan limits (will throw if OrganizationProvider not available, acceptable for legacy users)
+    try {
+      const orgContext = useOrg();
+      const check = await orgContext.checkCanAddLead();
+      if (!check.allowed) {
+        alert(check.reason || "Cannot add more leads");
+        return;
+      }
+    } catch (e) {
+      // If OrganizationContext not available (legacy users), allow creation
+      console.warn("Organization context not available, skipping limit check", e);
+    }
 
     const leadBase = {
       ...newLeadData,
@@ -338,11 +363,60 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       organizationId: currentUser.organizationId || 'legacy' // SaaS: Tag with Org ID
     };
 
+    // Round Robin Assignment: Auto-assign to agent with fewest leads
+    let assignedAgentId: string | undefined;
+    try {
+      const orgContext = useOrg();
+      if (orgContext.currentOrg && currentUser.organizationId) {
+        // Fetch all agents in organization
+        const agentsQuery = query(
+          collection(db, "users"),
+          where("organizationId", "==", currentUser.organizationId),
+          where("role", "==", "Agent")
+        );
+        const agentsSnap = await getDocs(agentsQuery);
+
+        if (!agentsSnap.empty) {
+          // Count active leads per agent
+          const leadsQuery = query(
+            collection(db, "leads"),
+            where("organizationId", "==", currentUser.organizationId)
+          );
+          const leadsSnap = await getDocs(leadsQuery);
+          const leadCounts: Record<string, number> = {};
+
+          leadsSnap.forEach(doc => {
+            const lead = doc.data();
+            const agentId = lead.assignedTo || lead.userId;
+            leadCounts[agentId] = (leadCounts[agentId] || 0) + 1;
+          });
+
+          // Find agent with fewest leads
+          let minCount = Infinity;
+          agentsSnap.forEach(doc => {
+            const count = leadCounts[doc.id] || 0;
+            if (count < minCount) {
+              minCount = count;
+              assignedAgentId = doc.id;
+            }
+          });
+        }
+      }
+    } catch (e) {
+      console.warn("Round Robin assignment failed, lead will be unassigned", e);
+    }
+
+    const finalLeadData = {
+      ...leadBase,
+      assignedTo: assignedAgentId,
+      assignedAt: assignedAgentId ? new Date().toISOString() : undefined
+    };
+
     if (DEMO_MODE) {
-      const newLead = { id: Date.now().toString(), ...leadBase } as Lead;
+      const newLead = { id: Date.now().toString(), ...finalLeadData } as Lead;
       setLeads((prev) => [newLead, ...prev]);
     } else {
-      await addDoc(collection(db, "leads"), leadBase);
+      await addDoc(collection(db, "leads"), finalLeadData);
     }
   };
 

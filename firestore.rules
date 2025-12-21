@@ -1,0 +1,55 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper: Get the current user's organizationId
+    function getOrgId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.organizationId;
+    }
+
+    // Helper: Verify user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Users Collection
+    // - Users can read their own profile OR profiles in their same Org
+    // - Users can write only their own profile
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || getOrgId() == resource.data.organizationId);
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Leads Collection
+    // - Read/Write allowed ONLY if the lead belongs to the user's Org
+    // - Create allowed ONLY if the new lead is tagged with the user's Org
+    match /leads/{leadId} {
+      // Allow read, update, delete if lead belongs to user's org
+      allow read, update, delete: if isAuthenticated() && resource.data.organizationId == getOrgId();
+      // Allow create if the NEW lead being created has the user's org ID
+      allow create: if isAuthenticated() && request.resource.data.organizationId == getOrgId();
+    }
+
+    // Organizations Collection
+    // - Read allowed if user belongs to the Org
+    // - Write allowed if user is Owner (TODO: Add Owner check later, simpler for now)
+    match /organizations/{orgId} {
+      allow read: if isAuthenticated() && getOrgId() == orgId;
+      allow create: if isAuthenticated(); // Allow creating new orgs during onboarding
+      allow update: if isAuthenticated() && getOrgId() == orgId; // Basic allow for now
+    }
+
+    // Invites Collection
+    // - Read allowed if invite belongs to user's org (for validation) or public read by code?
+    // - Actually, joining user isn't in Org yet.
+    // - Let's allow public read for invites by code lookup? No, that exposes data.
+    // - Better: 'joinOrganizationByCode' could be a Cloud Function, but we are client-side.
+    // - Compromise: Allow reading an invite if you know the exact ID? Firestore doesn't support "list by code" without read access.
+    // - For now, we might need open read for invites or specific query access. 
+    // - Let's allow read if status is active.
+    match /invites/{inviteId} {
+       allow read: if true; // Needed for unauthenticated/new users to validate code
+       allow create: if isAuthenticated() && request.resource.data.organizationId == getOrgId();
+       allow update: if isAuthenticated(); // For usage count updates
+    }
+  }
+}

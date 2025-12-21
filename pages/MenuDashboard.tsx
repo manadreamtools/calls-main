@@ -19,7 +19,8 @@ import {
   User,
   Award,
   UserMinus,
-  Archive
+  Archive,
+  Crown
 } from 'lucide-react';
 import { GoogleGenAI } from "@google/genai";
 import { useApp } from "../context/AppContext";
@@ -177,7 +178,15 @@ export const MenuDashboard = ({ onNavigate }: MenuDashboardProps) => {
             <Settings size={16} strokeWidth={2} className="text-slate-400 group-hover:rotate-90 transition-all" />
             <h5 className="font-bold text-[11px] uppercase tracking-wider text-slate-900">System Configuration</h5>
           </div>
-          <ArrowUpRight size={14} className="text-slate-300" />
+          <ChevronRight size={14} className="text-slate-300" />
+        </button>
+
+        <button onClick={() => onNavigate('billing')} className="col-span-12 bento-card bg-gradient-to-br from-indigo-50 to-purple-50 p-4 flex items-center justify-between group border border-indigo-100">
+          <div className="flex items-center space-x-3">
+            <Crown size={16} strokeWidth={2} className="text-indigo-600" />
+            <h5 className="font-bold text-[11px] uppercase tracking-wider text-slate-900">Billing & Plans</h5>
+          </div>
+          <ArrowUpRight size={14} className="text-indigo-400" />
         </button>
 
         {currentUser?.role === 'Admin' && (
