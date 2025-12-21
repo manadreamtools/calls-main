@@ -161,7 +161,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const userSnap = await getDoc(userRef);
 
             // HARDCODED ADMIN FOR BOOTSTRAPPING
-            const IS_SUPER_ADMIN = firebaseUser.email === 'admin@manadream.com';
+            const IS_SUPER_ADMIN = firebaseUser.email === 'admin@manadream.com' || firebaseUser.email === 'manadreamcalls@gmail.com';
 
             if (IS_SUPER_ADMIN) {
               userRole = 'Admin';
