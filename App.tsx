@@ -3,6 +3,8 @@ import { AppProvider, useApp } from './context/AppContext';
 import { FaceCapture } from './components/FaceCapture';
 import { Modal } from './components/Modal';
 import { LeadStage, Lead } from './types';
+import { db } from './firebase';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import {
   UserPlus,
   LayoutGrid,
@@ -52,8 +54,9 @@ const LoadingSpinner = ({ label }: { label?: string }) => (
 // --- MODALS ---
 
 const GlobalEditLeadModal = () => {
-  const { editingLead, setEditingLead, updateLead, settings } = useApp();
+  const { editingLead, setEditingLead, updateLead, settings, currentUser } = useApp();
   const [formData, setFormData] = useState<Partial<Lead>>({});
+  const [agents, setAgents] = useState<{ uid: string, name: string }[]>([]);
 
   useEffect(() => {
     if (editingLead) {
@@ -64,10 +67,25 @@ const GlobalEditLeadModal = () => {
         branch: editingLead.branch,
         workingMode: editingLead.workingMode,
         ownerId: editingLead.ownerId,
-        email: editingLead.email
+        email: editingLead.email,
+        userId: editingLead.userId // Load current assignment
       });
     }
   }, [editingLead]);
+
+  // Fetch agents if Admin
+  useEffect(() => {
+    const fetchAgents = async () => {
+      if (currentUser?.role === 'Admin') {
+        const q = query(collection(db, "users"), where("role", "==", "Agent"));
+        const snap = await getDocs(q);
+        const agentList: { uid: string, name: string }[] = [];
+        snap.forEach(d => agentList.push({ uid: d.data().uid, name: d.data().name }));
+        setAgents(agentList);
+      }
+    };
+    if (editingLead && currentUser?.role === 'Admin') fetchAgents();
+  }, [editingLead, currentUser]);
 
   const activeBranches = settings.branches.filter(b => !settings.disabledItems['branches']?.includes(b));
   const activeModes = settings.workingModes.filter(m => !settings.disabledItems['workingModes']?.includes(m));
@@ -94,6 +112,21 @@ const GlobalEditLeadModal = () => {
             <input required type="tel" placeholder="Mobile Number" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl font-medium focus:bg-white focus:border-aura-indigo/30 transition-all outline-none text-[13px]" value={formData.mobile || ''} onChange={e => setFormData({ ...formData, mobile: e.target.value.replace(/\D/g, '') })} />
           </div>
         </div>
+
+        {currentUser?.role === 'Admin' && (
+          <div>
+            <label className="label-text mb-1.5 block ml-1">Assign Agent (Admin Only)</label>
+            <select
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl font-medium focus:bg-white focus:border-aura-indigo/30 transition-all outline-none text-[13px appearance-none"
+              value={formData.userId || ''}
+              onChange={(e) => setFormData({ ...formData, userId: e.target.value })}
+            >
+              <option value="">Unassigned (Admin Pool)</option>
+              <option value={currentUser.uid}>Assign to Me (Admin)</option>
+              {agents.map(a => <option key={a.uid} value={a.uid}>{a.name}</option>)}
+            </select>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <div>
