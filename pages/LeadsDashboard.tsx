@@ -66,7 +66,8 @@ const ReminderStatus = ({ lead }: { lead: Lead }) => {
 };
 
 export const LeadsDashboard = ({ externalSearchTerm = '', onNavigate }: { externalSearchTerm?: string, onNavigate?: (view: string) => void }) => {
-  const { leads, moveStage, updateLead, activeCallLead, startCall, endCall, setEditingLead, setAutoDialMode, setDialQueue, autoDialMode } = useApp();
+  const { leads, moveStage, updateLead, activeCallLead, startCall, endCall, setEditingLead, setAutoDialMode, setDialQueue, autoDialMode, currentUser, filters, setFilters, settings } = useApp();
+  const [isAutoDialActive, setIsAutoDialActive] = useState(false);
   const [localSearchTerm, setLocalSearchTerm] = useState('');
   const [expandedLeadId, setExpandedLeadId] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'hot' | 'today' | 'new'>('all');
@@ -196,6 +197,17 @@ export const LeadsDashboard = ({ externalSearchTerm = '', onNavigate }: { extern
                         <span className="w-0.5 h-0.5 bg-slate-200 rounded-full" />
                         <p className="compact-text text-aura-indigo leading-none">{lead.workingMode}</p>
                       </div>
+
+                      {/* Admin View: Show Assigned Agent */}
+                      {currentUser?.role === 'Admin' && lead.assignedCaller && (
+                        <div className="mt-1 flex items-center">
+                          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mr-1">Assigned:</span>
+                          <span className="text-[9px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded-md truncate max-w-[100px]">
+                            {lead.assignedCaller}
+                          </span>
+                        </div>
+                      )}
+
                       <ReminderStatus lead={lead} />
                     </div>
                   </div>

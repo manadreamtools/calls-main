@@ -119,7 +119,17 @@ const GlobalEditLeadModal = () => {
             <select
               className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl font-medium focus:bg-white focus:border-aura-indigo/30 transition-all outline-none text-[13px appearance-none"
               value={formData.userId || ''}
-              onChange={(e) => setFormData({ ...formData, userId: e.target.value })}
+              onChange={(e) => {
+                const selectedId = e.target.value;
+                const selectedAgent = agents.find(a => a.uid === selectedId);
+                const assignedName = selectedId === currentUser.uid ? currentUser.name : (selectedAgent?.name || 'Admin');
+
+                setFormData({
+                  ...formData,
+                  userId: selectedId,
+                  assignedCaller: selectedId ? assignedName : 'Unassigned'
+                });
+              }}
             >
               <option value="">Unassigned (Admin Pool)</option>
               <option value={currentUser.uid}>Assign to Me (Admin)</option>
