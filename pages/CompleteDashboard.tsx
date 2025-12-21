@@ -167,24 +167,21 @@ export const CompleteDashboard = () => {
                     </div>
 
                     {isCalling && (
-                      <button onClick={endCall} className="w-full bg-rose-500 text-white py-4.5 rounded-2xl font-black text-[10px] uppercase tracking-wider shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
+                      <button onClick={endCall} className="w-full bg-rose-500 text-white py-4.5 rounded-2xl font-black text-[10px] uppercase tracking-wider shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2 mb-2">
                         <PhoneOff size={18} /> Close Interaction
                       </button>
                     )}
 
                     <button
                       onClick={(e) => {
-                        if (confirm('Are you sure you want to deboard this agent?')) {
-                          e.stopPropagation();
-                          // Use a custom function or existing moveStage via context? 
-                          // The component needs moveStage from useApp
+                        e.stopPropagation();
+                        if (confirm('Confirm Deboard: This will move the agent to archives.')) {
+                          moveStage(lead.id, LeadStage.DEBOARDED, 'Manual Admin Deboard');
                         }
                       }}
-                      // Wait, I need to check if moveStage is destructured in useApp options in this file.
-                      // It is NOT destructured currently.
-                      className="w-full bg-slate-100 text-slate-400 py-4 rounded-2xl font-bold text-[10px] uppercase tracking-wider hover:bg-rose-50 hover:text-rose-500 transition-all"
+                      className="w-full bg-slate-50 text-slate-400 py-3 rounded-2xl font-bold text-[10px] uppercase tracking-wider hover:bg-rose-50 hover:text-rose-500 transition-all border border-transparent hover:border-rose-100"
                     >
-                      Deboard Agent
+                      Process Exit (Deboard)
                     </button>
                   </div>
                 </div>
