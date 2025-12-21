@@ -390,9 +390,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
       const updates: Partial<Lead> = {
         stage,
-        exitReason: reason || lead.exitReason,
         history: [stageHistory, ...(lead.history || [])]
       };
+
+      if (reason || lead.exitReason) {
+        updates.exitReason = reason || lead.exitReason;
+      }
 
       if (stage === LeadStage.TRAINING && !lead.trainingStartDate) updates.trainingStartDate = new Date().toISOString();
 
