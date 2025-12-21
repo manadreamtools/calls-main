@@ -21,7 +21,10 @@ import {
   onSnapshot,
   query,
   orderBy,
-  limit
+  limit,
+  getDoc,
+  setDoc,
+  where
 } from 'firebase/firestore';
 import { MOCK_LEADS } from '../mockData';
 
@@ -149,14 +152,36 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         console.error("Google Redirect Error:", error);
       }
 
-      unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
         if (firebaseUser) {
+          let userRole: 'Admin' | 'Agent' = 'Agent';
+
+          if (!DEMO_MODE) {
+            const userRef = doc(db, "users", firebaseUser.uid);
+            const userSnap = await getDoc(userRef);
+
+            if (userSnap.exists()) {
+              userRole = userSnap.data().role as 'Admin' | 'Agent';
+            } else {
+              // Create new user profile
+              await setDoc(userRef, {
+                uid: firebaseUser.uid,
+                email: firebaseUser.email,
+                name: firebaseUser.displayName || 'User',
+                role: 'Agent', // Default role
+                createdAt: new Date().toISOString()
+              });
+            }
+          } else {
+            userRole = 'Admin'; // Demo mode is Admin
+          }
+
           setCurrentUser({
             uid: firebaseUser.uid,
             username: firebaseUser.email?.split('@')[0] || 'user',
             email: firebaseUser.email,
             name: firebaseUser.displayName || 'Officer',
-            role: 'Admin'
+            role: userRole
           });
           setIsAuthenticated(true);
         } else {
@@ -183,17 +208,36 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return;
     }
 
-    // Optimized Query: Limit to 100 recent leads
-    const q = query(collection(db, "leads"), orderBy("lastCallDate", "desc"), limit(100));
+    // Optimized Query: Admin sees all, Agent sees own
+    let q;
+    if (currentUser?.role === 'Admin') {
+      q = query(collection(db, "leads"), orderBy("lastCallDate", "desc"), limit(100));
+    } else {
+      // Index might be required for this compound query
+      q = query(
+        collection(db, "leads"),
+        where("userId", "==", currentUser?.uid),
+        orderBy("lastCallDate", "desc"),
+        limit(100)
+      );
+    }
+
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const leadsData: Lead[] = [];
       snapshot.forEach((doc) => {
         leadsData.push({ id: doc.id, ...doc.data() } as Lead);
       });
       setLeads(leadsData);
+    }, (error) => {
+      console.error("Error fetching leads:", error);
+      // Fallback for missing index or permission issues
+      if (error.code === 'failed-precondition') {
+        console.log("Likely missing index for userId + lastCallDate");
+      }
     });
+
     return () => unsubscribe();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, currentUser]);
 
   useEffect(() => {
     localStorage.setItem('manadream_settings', JSON.stringify(settings));
@@ -255,7 +299,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       stage: LeadStage.NEW,
       checklistStatus: {},
       attendanceLog: {},
-      isExported: false
+      isExported: false,
+      userId: currentUser?.uid,
+      userName: currentUser?.name
     };
 
     if (DEMO_MODE) {
