@@ -176,12 +176,12 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
                                 </div>
 
                                 {user.uid !== currentUser?.uid && (
-                                    <button
+                                    <button 
                                         onClick={() => {
-                                            if(confirm(`Are you sure you want to delete ${ user.name }? This cannot be undone.`)) {
+                                            if(window.confirm(`Are you sure you want to delete ${ user.name }? This cannot be undone.`)) {
                                                 handleDelete(user.uid);
                                             }
-                                        }}
+                                        }} 
                                         className="p-3 text-rose-500 hover:bg-rose-50 rounded-xl transition-colors"
                                         title="Delete User"
                                     >
