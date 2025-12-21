@@ -513,7 +513,7 @@ const MainDashboard = () => {
     switch (currentView) {
       case 'dashboard': return <OperationalDashboard onNavigate={navigateTo} />;
       case 'menu': return <MenuDashboard onNavigate={navigateTo} />;
-      case 'leads': return <LeadsDashboard externalSearchTerm={globalSearchTerm} />;
+      case 'leads': return <LeadsDashboard externalSearchTerm={globalSearchTerm} onNavigate={navigateTo} />;
       case 'attendance': return <AttendanceDashboard onNavigate={navigateTo} />;
       case 'training': return <TrainingDashboard />;
       case 'onboarding': return <OnboardingDashboard />;

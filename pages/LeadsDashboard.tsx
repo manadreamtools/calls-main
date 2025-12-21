@@ -65,7 +65,7 @@ const ReminderStatus = ({ lead }: { lead: Lead }) => {
   );
 };
 
-export const LeadsDashboard = ({ externalSearchTerm = '' }: { externalSearchTerm?: string }) => {
+export const LeadsDashboard = ({ externalSearchTerm = '', onNavigate }: { externalSearchTerm?: string, onNavigate?: (view: string) => void }) => {
   const { leads, moveStage, updateLead, activeCallLead, startCall, endCall, setEditingLead, setAutoDialMode, setDialQueue, autoDialMode } = useApp();
   const [localSearchTerm, setLocalSearchTerm] = useState('');
   const [expandedLeadId, setExpandedLeadId] = useState<string | null>(null);
@@ -278,7 +278,11 @@ export const LeadsDashboard = ({ externalSearchTerm = '' }: { externalSearchTerm
                       )}
 
                       <button
-                        onClick={(e) => { e.stopPropagation(); moveStage(lead.id, LeadStage.TRAINING); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          moveStage(lead.id, LeadStage.TRAINING);
+                          if (onNavigate) onNavigate('training');
+                        }}
                         className="flex-1 bg-emerald-600 text-white py-3 rounded-xl font-bold text-[12px] uppercase tracking-wider shadow-sm flex items-center justify-center space-x-2 active:scale-95 transition-all"
                       >
                         <span>Approve Training</span>
