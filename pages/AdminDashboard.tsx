@@ -176,8 +176,16 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
                                     </div>
                                 </div>
 
-                                {user.role !== 'Admin' && (
-                                    <button onClick={() => handleDelete(user.uid)} className="p-3 text-rose-500 hover:bg-rose-50 rounded-xl transition-colors">
+                                {user.uid !== currentUser?.uid && (
+                                    <button
+                                        onClick={() => {
+                                            if (confirm(`Are you sure you want to delete ${user.name}? This cannot be undone.`)) {
+                                                handleDelete(user.uid);
+                                            }
+                                        }}
+                                        className="p-3 text-rose-500 hover:bg-rose-50 rounded-xl transition-colors"
+                                        title="Delete User"
+                                    >
                                         <Trash2 size={18} />
                                     </button>
                                 )}
