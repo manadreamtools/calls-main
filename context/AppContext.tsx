@@ -374,34 +374,47 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const moveStage = async (id: string, stage: LeadStage, reason?: string) => {
-    const lead = leads.find(l => l.id === id);
-    if (!lead || lead.stage === stage) return;
+    try {
+      const lead = leads.find(l => l.id === id);
+      if (!lead || lead.stage === stage) return;
 
-    const stageHistory: HistoryRecord = {
-      id: Math.random().toString(36).substr(2, 9),
-      date: new Date().toISOString(),
-      type: 'stage',
-      outcome: `Stage Change: ${lead.stage} → ${stage}`,
-      stageFrom: lead.stage,
-      stageTo: stage,
-      note: reason
-    };
+      const stageHistory: HistoryRecord = {
+        id: Math.random().toString(36).substr(2, 9),
+        date: new Date().toISOString(),
+        type: 'stage',
+        outcome: `Stage Change: ${lead.stage} → ${stage}`,
+        stageFrom: lead.stage,
+        stageTo: stage,
+        note: reason
+      };
 
-    const updates: Partial<Lead> = {
-      stage,
-      exitReason: reason || lead.exitReason,
-      history: [stageHistory, ...(lead.history || [])]
-    };
+      const updates: Partial<Lead> = {
+        stage,
+        exitReason: reason || lead.exitReason,
+        history: [stageHistory, ...(lead.history || [])]
+      };
 
-    if (stage === LeadStage.TRAINING && !lead.trainingStartDate) updates.trainingStartDate = new Date().toISOString();
-    if (stage === LeadStage.COMPLETE) {
-      updates.joiningDate = new Date().toISOString();
-      updates.totalAttendanceDays = 0;
-      updates.attendanceLog = {};
+      if (stage === LeadStage.TRAINING && !lead.trainingStartDate) updates.trainingStartDate = new Date().toISOString();
+
+      // Auto-complete training status if moving to Onboarding
+      if (stage === LeadStage.ONBOARDING && lead.stage === LeadStage.TRAINING) {
+        updates.trainingStatus = 'Completed';
+      }
+
+      if (stage === LeadStage.COMPLETE) {
+        updates.joiningDate = new Date().toISOString();
+        updates.totalAttendanceDays = 0;
+        updates.attendanceLog = {};
+      }
+
+      console.log(`Moving lead ${id} to ${stage}`, updates);
+
+      if (DEMO_MODE) updateLead(id, updates);
+      else await updateLead(id, updates);
+    } catch (error) {
+      console.error("Error moving stage:", error);
+      alert("Failed to update status. Please check your connection or permissions.");
     }
-
-    if (DEMO_MODE) updateLead(id, updates);
-    else await updateLead(id, updates);
   };
 
   const markAttendance = async (id: string, status: 'present' | 'absent') => {
