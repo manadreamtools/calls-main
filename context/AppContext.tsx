@@ -10,7 +10,8 @@ import {
   updateProfile,
   signInWithRedirect,
   getRedirectResult,
-  GoogleAuthProvider
+  GoogleAuthProvider,
+  signInWithPopup
 } from 'firebase/auth';
 import {
   collection,
@@ -226,10 +227,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (DEMO_MODE) return;
     const provider = new GoogleAuthProvider();
     try {
-      // Clean Redirect Flow
-      await signInWithRedirect(auth, provider);
+      await signInWithPopup(auth, provider);
     } catch (e: any) {
       console.error("Google Login Error:", e);
+      throw e; // Propagate error to caller
     }
   };
 
