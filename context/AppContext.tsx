@@ -160,7 +160,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const userRef = doc(db, "users", firebaseUser.uid);
             const userSnap = await getDoc(userRef);
 
-            if (userSnap.exists()) {
+            // HARDCODED ADMIN FOR BOOTSTRAPPING
+            const IS_SUPER_ADMIN = firebaseUser.email === 'admin@manadream.com';
+
+            if (IS_SUPER_ADMIN) {
+              userRole = 'Admin';
+              // Ensure DB is in sync
+              if (!userSnap.exists() || userSnap.data().role !== 'Admin') {
+                await setDoc(userRef, {
+                  uid: firebaseUser.uid,
+                  email: firebaseUser.email,
+                  name: firebaseUser.displayName || 'Super Admin',
+                  role: 'Admin',
+                  createdAt: new Date().toISOString()
+                }, { merge: true });
+              }
+            } else if (userSnap.exists()) {
               userRole = userSnap.data().role as 'Admin' | 'Agent';
             } else {
               // Create new user profile
