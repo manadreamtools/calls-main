@@ -42,11 +42,11 @@ export interface Lead {
   name: string;
   mobile: string;
   workingMode: string; // The "Mode" requested (e.g., Bike, Van, Auto, Store, IHS)
-  vehicle: string; 
+  vehicle: string;
   area: string;
   branch: string;
   assignedCaller: string;
-  
+
   callAttempts: number;
   lastCallDate: string | null;
   nextFollowUp: string | null;
@@ -54,21 +54,21 @@ export interface Lead {
   history: HistoryRecord[];
 
   stage: LeadStage;
-  
+
   trainerAssigned?: string;
   trainingStartDate?: string;
   trainingStatus?: string;
-  
+
   // Attendance tracking
   lastAttendanceDate?: string; // ISO string of last interaction
   totalAttendanceDays?: number; // Count of days marked "Present"
   attendanceLog?: Record<string, 'present' | 'absent'>; // Mapping "YYYY-MM-DD" -> status
 
-  checklistStatus?: Record<string, boolean>; 
+  checklistStatus?: Record<string, boolean>;
   joiningDate?: string;
   onboardingStatus?: string;
   onboardingOption?: string; // Note/Option specifically for onboarding
-  
+
   email?: string;
   ownerId?: string;
   bufferId?: string;
@@ -97,4 +97,22 @@ export interface DashboardStats {
   avgCallsPerLead: number;
   conversionRate: number;
   expiredRate: number;
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  ownerId: string;
+  createdAt: string;
+  subscriptionPlan: 'free' | 'pro';
+}
+
+export interface User {
+  uid: string;
+  username: string;
+  email: string | null;
+  name: string;
+  role: 'Admin' | 'Agent';
+  organizationId?: string; // Optional for now until migration complete
+  createdAt?: string;
 }

@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { OrganizationProvider, useOrg } from './context/OrganizationContext';
+import { CreateOrganization } from './pages/CreateOrganization';
 import { FaceCapture } from './components/FaceCapture';
 import { Modal } from './components/Modal';
 import { LeadStage, Lead } from './types';
@@ -613,25 +615,43 @@ const MainDashboard = () => {
 };
 
 const AppContent = () => {
-  const { isAuthenticated, authLoading } = useApp();
+  const { currentUser } = useApp();
+  const { currentOrg, orgLoading } = useOrg();
 
-  if (authLoading) {
-    return <LoadingSpinner label="Initializing System" />;
+  // If loading org status (checking if they have one), show spinner
+  if (currentUser && orgLoading) return <LoadingSpinner label="Checking workspace..." />;
+
+  // If user exists but no Org, show Onboarding
+  if (currentUser && !currentOrg) {
+    return <CreateOrganization />;
   }
 
+  return <MainDashboard />;
+};
+
+// Refactored to allow context usage
+const AuthWrapper = () => {
+  const { isAuthenticated } = useApp();
+
+  if (!isAuthenticated) return <LoginDashboard />;
+
   return (
-    <div className="min-h-screen flex flex-col font-sans select-none no-select bg-[#fdfdff]">
-      <Suspense fallback={<LoadingSpinner />}>
-        {isAuthenticated ? <MainDashboard /> : <LoginDashboard />}
-      </Suspense>
-    </div>
+    <OrganizationProvider>
+      <AppContent />
+    </OrganizationProvider>
   );
 };
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
+    <div className="min-h-screen flex flex-col font-sans select-none no-select bg-[#fdfdff]">
+      <Suspense fallback={<LoadingSpinner />}>
+        {/* We need AppProvider first to get currentUser */}
+        <AppProvider>
+          {/* Then Auth Wrapper Logic */}
+          <AuthWrapper />
+        </AppProvider>
+      </Suspense>
+    </div>
   );
 }

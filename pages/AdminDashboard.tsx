@@ -1,22 +1,14 @@
-
+```
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Trash2, User, Search, Shield, ShieldAlert, ArrowLeft } from 'lucide-react';
-import { collection, getDocs, orderBy, query } from 'firebase/firestore';
-import { LeadStage, Lead } from '../types';
+import { collection, getDocs, orderBy, query, where } from 'firebase/firestore';
+import { LeadStage, Lead, User } from '../types';
 import { db } from '../firebase';
-
-interface UserData {
-    uid: string;
-    name: string;
-    email: string | null;
-    role: 'Admin' | 'Agent';
-    createdAt?: string;
-}
 
 export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => void }) => {
     const { currentUser, deleteUser } = useApp();
-    const [users, setUsers] = useState<UserData[]>([]);
+    const [users, setUsers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
 
@@ -24,11 +16,18 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
         const fetchUsers = async () => {
             if (currentUser?.role !== 'Admin') return;
             try {
-                const q = query(collection(db, "users"));
+                let q;
+                if (currentUser.organizationId) {
+                    q = query(collection(db, "users"), where("organizationId", "==", currentUser.organizationId));
+                } else {
+                    // Legacy fallback: Show all users if generic admin
+                    q = query(collection(db, "users"));
+                }
+                
                 const snapshot = await getDocs(q);
-                const fetchedUsers: UserData[] = [];
+                const fetchedUsers: User[] = [];
                 snapshot.forEach(doc => {
-                    fetchedUsers.push(doc.data() as UserData);
+                    fetchedUsers.push(doc.data() as User);
                 });
                 setUsers(fetchedUsers);
             } catch (err) {
@@ -59,11 +58,11 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
             // 1. Create Dummy Agents
             const agents = ['Agent Alpha', 'Agent Bravo', 'Agent Charlie', 'Agent Delta', 'Agent Echo'];
             for (const name of agents) {
-                const uid = `demo-agent-${Math.random().toString(36).substr(2, 9)}`;
+                const uid = `demo - agent - ${ Math.random().toString(36).substr(2, 9) } `;
                 await setDoc(doc(db, "users", uid), {
                     uid,
                     name,
-                    email: `${name.toLowerCase().replace(' ', '.')}@demo.com`,
+                    email: `${ name.toLowerCase().replace(' ', '.') } @demo.com`,
                     role: 'Agent',
                     createdAt: new Date().toISOString()
                 });
@@ -77,8 +76,8 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
                 const stage = stages[Math.floor(Math.random() * stages.length)];
                 const area = areas[Math.floor(Math.random() * areas.length)];
                 const dummyLead: Omit<Lead, 'id'> = {
-                    name: `Candidate ${Math.floor(Math.random() * 1000)}`,
-                    mobile: `9${Math.floor(Math.random() * 1000000000)}`,
+                    name: `Candidate ${ Math.floor(Math.random() * 1000) } `,
+                    mobile: `9${ Math.floor(Math.random() * 1000000000) } `,
                     area,
                     branch: 'Main Branch',
                     vehicle: 'Bike',
@@ -87,7 +86,7 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
                     callAttempts: Math.floor(Math.random() * 5),
                     lastCallDate: new Date().toISOString(),
                     nextFollowUp: null,
-                    formattedAddress: `${area}, City`, // Optional
+                    formattedAddress: `${ area }, City`, // Optional
                     history: [{
                         id: Date.now().toString(),
                         date: new Date().toISOString(),
@@ -161,7 +160,7 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
                         {filteredUsers.map(user => (
                             <div key={user.uid} className="flex items-center justify-between p-4 rounded-2xl bg-white border border-slate-100 shadow-sm hover:shadow-md transition-all">
                                 <div className="flex items-center space-x-4">
-                                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-white ${user.role === 'Admin' ? 'bg-gradient-to-br from-rose-500 to-orange-500' : 'bg-slate-900'}`}>
+                                    <div className={`w - 10 h - 10 rounded - xl flex items - center justify - center font - black text - white ${ user.role === 'Admin' ? 'bg-gradient-to-br from-rose-500 to-orange-500' : 'bg-slate-900' } `}>
                                         {user.name.charAt(0)}
                                     </div>
                                     <div>
@@ -179,7 +178,7 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
                                 {user.uid !== currentUser?.uid && (
                                     <button
                                         onClick={() => {
-                                            if (confirm(`Are you sure you want to delete ${user.name}? This cannot be undone.`)) {
+                                            if(confirm(`Are you sure you want to delete ${ user.name }? This cannot be undone.`)) {
                                                 handleDelete(user.uid);
                                             }
                                         }}

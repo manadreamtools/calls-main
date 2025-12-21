@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Lead, LeadStage, HistoryRecord, AppSettings } from '../types';
+import { Lead, LeadStage, HistoryRecord, AppSettings, User } from '../types';
 import { BRANCHES, VEHICLE_TYPES } from '../constants';
 import { auth, db } from '../firebase';
 import {
@@ -32,13 +32,7 @@ import { MOCK_LEADS } from '../mockData';
 // --- CONFIGURATION ---
 const DEMO_MODE = false;
 
-interface User {
-  uid: string;
-  username: string;
-  email: string | null;
-  name: string;
-  role: 'Admin' | 'Agent';
-}
+// Interface User imported from types
 
 interface AppContextType {
   leads: Lead[];
@@ -218,25 +212,44 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // --- DATA LOADING ---
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !currentUser) return;
 
     if (DEMO_MODE) {
       setLeads(getLeadsFromLocal());
       return;
     }
 
-    // Optimized Query: Admin sees all, Agent sees own
+    // SAAS: Multi-Tenant Query
+    // Admin: See all leads in THEIR Organization
+    // Agent: See assigned leads in THEIR Organization
+    // For now, if no OrganizationId is set (legacy users), fall back to old behavior? 
+    // Or strictly enforce? STRICT ENFORCE is better for SaaS.
+    // If no orgId, show nothing (or force onboarding).
+
     let q;
-    if (currentUser?.role === 'Admin') {
-      q = query(collection(db, "leads"), orderBy("lastCallDate", "desc"), limit(100));
+    if (currentUser.organizationId) {
+      if (currentUser.role === 'Admin') {
+        // Admin sees all in Org
+        q = query(collection(db, "leads"), where("organizationId", "==", currentUser.organizationId), orderBy("lastCallDate", "desc"), limit(100));
+      } else {
+        // Agent sees assigned in Org
+        q = query(collection(db, "leads"),
+          where("organizationId", "==", currentUser.organizationId),
+          where("userId", "==", currentUser.uid),
+          orderBy("lastCallDate", "desc"),
+          limit(100)
+        );
+      }
     } else {
-      // Index might be required for this compound query
-      q = query(
-        collection(db, "leads"),
-        where("userId", "==", currentUser?.uid),
-        orderBy("lastCallDate", "desc"),
-        limit(100)
-      );
+      // Fallback for legacy / pre-saas users (like the current hardcoded admin)
+      // If they have no org, maybe they see 'global' leads? 
+      // Or we auto-assign them to a 'default' org?
+      // For now, let's keep the old behavior for users WITHOUT orgId to prevent breaking the immediate demo.
+      if (currentUser.role === 'Admin') {
+        q = query(collection(db, "leads"), orderBy("lastCallDate", "desc"), limit(100));
+      } else {
+        q = query(collection(db, "leads"), where("userId", "==", currentUser.uid), orderBy("lastCallDate", "desc"), limit(100));
+      }
     }
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -306,24 +319,28 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // --- DATA OPERATIONS (UNCHANGED LOGIC, JUST CLEANED) ---
   const addLead = async (newLeadData: Omit<Lead, 'id' | 'callAttempts' | 'history' | 'lastCallDate' | 'nextFollowUp' | 'stage'>) => {
-    const now = new Date().toISOString();
+    if (!currentUser) return;
+
     const leadBase = {
       ...newLeadData,
+      stage: LeadStage.NEW,
       callAttempts: 0,
-      history: [{ id: 'init-' + Date.now(), date: now, type: 'creation', outcome: 'Lead Created' } as HistoryRecord],
       lastCallDate: null,
       nextFollowUp: null,
-      stage: LeadStage.NEW,
-      checklistStatus: {},
-      attendanceLog: {},
-      isExported: false,
-      userId: currentUser?.uid,
-      userName: currentUser?.name
+      history: [{
+        id: Date.now().toString(),
+        date: new Date().toISOString(),
+        type: 'creation',
+        outcome: 'Lead Created'
+      }],
+      userId: currentUser.uid, // Creator is owner by default
+      userName: currentUser.name, // Store for easy display
+      organizationId: currentUser.organizationId || 'legacy' // SaaS: Tag with Org ID
     };
 
     if (DEMO_MODE) {
-      const newLead: Lead = { ...leadBase, id: 'local-' + Date.now() };
-      saveLeadsToLocal([newLead, ...leads]);
+      const newLead = { id: Date.now().toString(), ...leadBase } as Lead;
+      setLeads((prev) => [newLead, ...prev]);
     } else {
       await addDoc(collection(db, "leads"), leadBase);
     }
