@@ -178,7 +178,8 @@ export const AdminDashboard = ({ onNavigate }: { onNavigate: (view: string) => v
                                 {user.uid !== currentUser?.uid && (
                                     <button 
                                         onClick={() => {
-                                            if(window.confirm(`Are you sure you want to delete ${ user.name }? This cannot be undone.`)) {
+                                            const confirmMessage = "Are you sure you want to delete " + user.name + "? This cannot be undone.";
+                                            if(window.confirm(confirmMessage)) {
                                                 handleDelete(user.uid);
                                             }
                                         }} 
